@@ -1,11 +1,11 @@
 # Code and data for "Do Self-Improving Coding Agents Beat Textbook Baselines?"
 
 This archive accompanies the paper "Do Self-Improving Coding Agents Beat Textbook Baselines? Evidence from a Darwin
-Gödel Machine Port and Two Published Systems" by Tejasvi S. Tomar (DOI 10.5281/zenodo.25673367,
-https://doi.org/10.5281/zenodo.25673367). Its own DOI is 10.5281/zenodo.25673368
-(https://doi.org/10.5281/zenodo.25673368), and the same files are on GitHub at
-https://github.com/tejasvi/self-improving-agents-textbook-baselines (tag v5). It contains the code of the study, the
-three pre-registrations, the change log, the per-task results of every evaluation in the paper, and the scripts that
+Gödel Machine Port and Two Published Systems" by Tejasvi S. Tomar (DOI 10.5281/zenodo.25852486,
+https://doi.org/10.5281/zenodo.25852486). Its own DOI is 10.5281/zenodo.25852487
+(https://doi.org/10.5281/zenodo.25852487), and the same files are on GitHub at
+https://github.com/tejasvi/self-improving-agents-textbook-baselines (tag v6). It contains the code of the study, the
+three pre-registrations, the Terminal-Bench protocol and its log, the change log, the per-task results of every evaluation in the paper, and the scripts that
 compute the paper's numbers from those results.
 
 ## Regenerating the paper's numbers
@@ -14,22 +14,23 @@ compute the paper's numbers from those results.
     sha256sum -c --quiet SHA256SUMS
 
 `replay.sh` runs the analysis scripts in a fixed order. They write the result summaries in `results/*.json`, the macro
-files `paper/numbers.tex`, `paper/numbers_v2.tex` and `paper/numbers_v3.tex`, the table bodies `paper/tab_*.tex` and
+files `paper/numbers.tex`, `paper/numbers_v2.tex`, `paper/numbers_v3.tex` and `paper/numbers_tb.tex`, the table bodies `paper/tab_*.tex` and
 Figure 1 (`paper/fig1.pdf` and `paper/fig1.png`). The second command then compares every file with its shipped copy;
 it prints nothing when all files match.
 
 On one core the replay takes less than a minute. It needs Python 3 with numpy, scipy and matplotlib; the shipped files
 were computed with Python 3.14.4, numpy 2.5.4, scipy 1.18.1 and matplotlib 3.11.2. With another matplotlib version,
-the two figure files are not byte-identical.
+or another build of Python, the figure files may not be byte-identical.
 
 Because the analysis scripts look for the project in `~/shi_eval`, `replay.sh` runs them with a temporary home
 directory in which that name points to this archive. It first runs the first-round scripts `analysis/quirk.py`,
 `analysis/seed_at_k.py` and `analysis/summary.py`, then the second-round scripts in the order given in
 `analysis/run_chain_v2.sh`, which ran them during the study. Last come the third-round scripts `analysis/r3_swe.py`,
-`analysis/r3_redesign_lf.py`, `analysis/r3_loops.py` and `analysis/numbers_v3.py`.
+`analysis/r3_redesign_lf.py`, `analysis/r3_loops.py` and `analysis/numbers_v3.py`, and then `analysis/numbers_tb.py` for
+Terminal-Bench.
 
 Most numbers in the paper are LaTeX macros, defined in `paper/numbers.tex` for the first round, in
-`paper/numbers_v3.tex` for the third round and in `paper/numbers_v2.tex` for everything else; task counts, budgets and
+`paper/numbers_v3.tex` for the third round, in `paper/numbers_tb.tex` for Terminal-Bench and in `paper/numbers_v2.tex` for everything else; task counts, budgets and
 the cost totals in the appendix are written directly in the paper source. To find the result file and field behind a
 macro, look it up in `analysis/summary.py`, `analysis/numbers_v2.py` or `analysis/numbers_v3.py`.
 
@@ -85,6 +86,7 @@ one-shot redesigns without failure logs.
 | `flagship/` | The SWE-bench tests of the DGM's released agents |
 | `adas_p4/` | The re-evaluation of the agents that ADAS discovered |
 | `ext/adas/` | The archives that ADAS released, unmodified |
+| `terminal_bench/` | The Terminal-Bench study: protocol, log, and the code that ran the agents |
 | `analysis/` | The scripts that compute the summaries, the paper's macros, the tables and Figure 1 |
 | `paper/` | The LaTeX source of the paper |
 | `replay.sh` | The command that regenerates the numbers |
@@ -158,6 +160,8 @@ Each line of a per-task result file describes one task run, with these fields.
 | `r3_swe.json` | Third round, E1 |
 | `F_final_r3.jsonl`, `F_final_r3_manifest.json`, `r3_loops.json` | Third round, E2 |
 | `F_redesign_lf.jsonl`, `r3_redesign_lf.json` | Third round, E3 |
+| `TB_stage2.jsonl`, `TB_stage1.jsonl`, `TB_all_runs.jsonl`, `summary_tb.json` | Section "A second benchmark and five current models" |
+| `loop_spend.json` | The model cost of running one loop, in the appendix "Costs" |
 
 `results/public_pass_cache.json` contains the sample-test result of each solution file in `runs/` that the
 compute-matched baselines use.
@@ -233,7 +237,32 @@ The registered and exploratory statistics of E1, E2 and E3 are computed by `anal
 and `analysis/r3_redesign_lf.py`. `analysis/numbers_v3.py` writes the third round's macros to `paper/numbers_v3.tex`
 from their outputs and the load logs of both SWE-bench rounds.
 
+## Terminal-Bench
+
+Five agents ran on the 89 tasks of Terminal-Bench 2.1 with five models. In the result files, `arm` names the agent.
+
+| `arm` | Agent | Code |
+|---|---|---|
+| `seed` | DGM seed | `harness/seed_dgm` |
+| `cap16k` | cap-only seed | `harness/seed_dgm_cap16k` |
+| `L` | textbook move L | `harness/grid/L` |
+| `redesign` | one-shot redesign | `harness/redesign/opus_r2` |
+| `evolved` | loop 3's agent | `harness/ablate/v2_A_dgm_s3__g024_0/full` |
+
+`results/TB_all_runs.jsonl` has one line for every run, `TB_stage1.jsonl` the ten-task trial and `TB_stage2.jsonl` the main
+study, the last two after the repeats described in `terminal_bench/PILOT_LOG.md`. `reward` is the grader's result (1 is a pass),
+`exc` names a time-out or fault, `rc` is the agent's exit code, `budget_out` marks runs that reached the dollar limit,
+`last` is the stop reason of the last model reply and `refused_first` marks runs whose first call was refused or came back empty.
+The protocol counts runs that crash or reach a limit as failures, whatever their `reward`; `analysis/numbers_tb.py` computes both scores.
+
+`terminal_bench/PILOT_PROTOCOL.md` was written before the first scored run, and `PILOT_PROTOCOL.sha256` is its hash. The
+agents ran inside Harbor 0.32.0 through the adapter `terminal_bench/infra/shi_agent.py`. The task files are at
+https://github.com/harbor-framework/terminal-bench-2-1 (commit 12b7565).
+
 ## Material not in this archive
+
+The transcripts of the Terminal-Bench runs are not included, because they quote the tasks, and the benchmark's authors ask that
+its data stay out of training corpora.
 
 The LiveCodeBench problem statements and tests are not included, and `data/lcb/` contains only the problem IDs and the
 splits. Wherever a shipped file quoted a statement, the statement is replaced by a placeholder that names the problem
